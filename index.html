@@ -178,6 +178,9 @@ input,select,textarea{font:inherit;color:var(--ink);background:var(--surface);bo
 .score-bar{display:grid;grid-template-columns:78px 1fr 44px;gap:8px;align-items:center}
 .score-bar i{display:block;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
 .score-bar i b{display:block;height:100%;background:var(--accent)}
+.live-bar{position:sticky;top:0;z-index:4;background:var(--bg);margin:-6px -16px 0;padding:8px 16px;border-bottom:1px solid var(--line);box-shadow:0 4px 10px -8px rgb(0 0 0 / .3);display:flex;flex-direction:column;gap:8px}
+.live-bar .meta{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+.live-bar #liveBox{max-height:40vh;overflow:auto}
 .live-note{background:var(--accent-soft);color:var(--ink);text-align:left;padding:2px 10px;border-radius:8px}
 .live-note b{color:var(--accent)}
 .plate{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
@@ -201,7 +204,7 @@ nav.tabs a[aria-current="page"]{color:var(--accent);border-top-color:var(--accen
 
 <div class="wrap">
   <header class="top">
-    <h1>Carnet de muscu <span class="ver">v3.4</span></h1>
+    <h1>Carnet de muscu <span class="ver">v3.5</span></h1>
     <div class="top-right"><span class="sync" id="sync">Chargement…</span><button class="gear" id="prefsBtn" aria-expanded="false" aria-controls="prefs" title="Couleurs et thème">🎨</button></div>
   </header>
   <section class="prefs" id="prefs" hidden>
@@ -558,14 +561,16 @@ function viewSeance(){
   return `<div class="stack">${note}
     <div class="sess-head">
       <div><span class="label">${esc(fmtDate(s.debut))}</span><h2>${esc(sessName(s))}</h2></div>
+    </div>
+    <div class="live-bar">
       <div class="meta">
         <div class="stat"><span class="label">Séries</span><b class="num" id="liveSets">${nbSeries(s)}</b></div>
         <div class="stat"><span class="label">Poids soulevé</span><b class="num" id="liveVol">${fmtKg(volume(s))} kg</b></div>
         ${(s.exercices||[]).some(e=>isCardio(e.nom)) ? `<div class="stat"><span class="label">Calories</span><b class="num" id="liveKcal">${kcal(s)} kcal</b></div>` : ""}
         <button class="stat live-note" data-act="liveNote" aria-expanded="${liveDetail}" title="Détail de la note en direct"><span class="label">Note live ${liveDetail?"▾":"▸"}</span><b class="num" id="liveNote">${liveNoteTxt(s)}</b></button>
       </div>
+      <div id="liveBox"${liveDetail?"":" hidden"}>${liveDetail?scoreBox(liveScore(s)):""}</div>
     </div>
-    <div id="liveBox"${liveDetail?"":" hidden"}>${liveDetail?scoreBox(liveScore(s)):""}</div>
     ${exs.map((e,i)=>exCard(s,e,i)).join("")}
     ${addBlock(exs.length, "dans cette séance")}
     <div class="row">
