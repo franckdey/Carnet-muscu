@@ -8,6 +8,7 @@ Appli web installable (PWA) pour noter ses séances de musculation : machines (n
 
 ## Versions
 
+- v3.4 : poids soulevé et note sur 20 en direct pendant la séance
 - v3.3 : nouveau picto Dips et Tractions assistées (machine Dip/Chin Assist)
 - v3.2 : heure des séances dans l’historique, bonus horaire dans la note
 - v3.1 : note de séance à six critères (volume, intensité, progression, cardio, engagement, variété)

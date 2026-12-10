@@ -178,6 +178,8 @@ input,select,textarea{font:inherit;color:var(--ink);background:var(--surface);bo
 .score-bar{display:grid;grid-template-columns:78px 1fr 44px;gap:8px;align-items:center}
 .score-bar i{display:block;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
 .score-bar i b{display:block;height:100%;background:var(--accent)}
+.live-note{background:var(--accent-soft);color:var(--ink);text-align:left;padding:2px 10px;border-radius:8px}
+.live-note b{color:var(--accent)}
 .plate{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
 
 /* onglets et minuteur */
@@ -199,7 +201,7 @@ nav.tabs a[aria-current="page"]{color:var(--accent);border-top-color:var(--accen
 
 <div class="wrap">
   <header class="top">
-    <h1>Carnet de muscu <span class="ver">v3.3</span></h1>
+    <h1>Carnet de muscu <span class="ver">v3.4</span></h1>
     <div class="top-right"><span class="sync" id="sync">Chargement…</span><button class="gear" id="prefsBtn" aria-expanded="false" aria-controls="prefs" title="Couleurs et thème">🎨</button></div>
   </header>
   <section class="prefs" id="prefs" hidden>
@@ -557,11 +559,13 @@ function viewSeance(){
     <div class="sess-head">
       <div><span class="label">${esc(fmtDate(s.debut))}</span><h2>${esc(sessName(s))}</h2></div>
       <div class="meta">
-        <div class="stat"><span class="label">Séries</span><b class="num">${nbSeries(s)}</b></div>
-        <div class="stat"><span class="label">Volume</span><b class="num">${fmtKg(volume(s))} kg</b></div>
-        ${(s.exercices||[]).some(e=>isCardio(e.nom)) ? `<div class="stat"><span class="label">Calories</span><b class="num">${kcal(s)} kcal</b></div>` : ""}
+        <div class="stat"><span class="label">Séries</span><b class="num" id="liveSets">${nbSeries(s)}</b></div>
+        <div class="stat"><span class="label">Poids soulevé</span><b class="num" id="liveVol">${fmtKg(volume(s))} kg</b></div>
+        ${(s.exercices||[]).some(e=>isCardio(e.nom)) ? `<div class="stat"><span class="label">Calories</span><b class="num" id="liveKcal">${kcal(s)} kcal</b></div>` : ""}
+        <button class="stat live-note" data-act="liveNote" aria-expanded="${liveDetail}" title="Détail de la note en direct"><span class="label">Note live ${liveDetail?"▾":"▸"}</span><b class="num" id="liveNote">${liveNoteTxt(s)}</b></button>
       </div>
     </div>
+    <div id="liveBox"${liveDetail?"":" hidden"}>${liveDetail?scoreBox(liveScore(s)):""}</div>
     ${exs.map((e,i)=>exCard(s,e,i)).join("")}
     ${addBlock(exs.length, "dans cette séance")}
     <div class="row">
@@ -572,6 +576,16 @@ function viewSeance(){
     </div></div>`;
 }
 
+let liveDetail = false;
+const liveScore = s => sessionScore({...s, id: s.id+"~live", fin: Date.now()});
+const liveNoteTxt = s => { const sc = liveScore(s); return sc ? `${fmtNote(sc.note)}<small style="font-size:.7em;opacity:.7">/20</small>` : "—"; };
+function refreshLive(sid){
+  const s = sessions[sid] && {id:sid, ...sessions[sid]}; if (!s) return;
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  set("liveSets", nbSeries(s)); set("liveVol", fmtKg(volume(s))+" kg"); set("liveKcal", kcal(s)+" kcal");
+  const n = document.getElementById("liveNote"); if (n) n.innerHTML = liveNoteTxt(s);
+  const b = document.getElementById("liveBox"); if (b && liveDetail) b.innerHTML = scoreBox(liveScore(s));
+}
 let libOpen = null;
 document.addEventListener("toggle", e => { if (e.target.classList && e.target.classList.contains("lib")) libOpen = e.target.open; }, true);
 function addBlock(n, where, defOpen = n===0){
@@ -1014,6 +1028,7 @@ document.addEventListener("click", ev => {
     case "multiTog": { const k = b.dataset.nom; if (multiSel.has(k)) multiSel.delete(k); else multiSel.add(k); saveMulti(); render(); break; }
     case "histMode": histMode = b.dataset.mode; render(); break;
     case "histGroup": histOpen[histMode].set(b.dataset.g, b.getAttribute("aria-expanded")!=="true"); render(); break;
+    case "liveNote": liveDetail = !liveDetail; render(); break;
     case "recapPick": progEx = b.dataset.nom; render(); requestAnimationFrame(()=>{ const el = document.getElementById("progSel"); if (el) el.scrollIntoView({behavior:"smooth", block:"start"}); }); break;
     case "cardioOpen": cardioOpen = b.getAttribute("aria-expanded")==="true" ? "__none" : b.dataset.g; render(); break;
     case "planOpen": planEdit = b.dataset.id; libOpen = null; render(); window.scrollTo(0,0); break;
@@ -1050,15 +1065,14 @@ document.addEventListener("click", ev => {
 document.addEventListener("input", ev => {
   const el = ev.target, s = current();
   if (el.dataset.efield && s){ const f = el.dataset.efield; sessions[s.id].exercices[+el.dataset.i][f] = f==="kcal" ? el.value.replace(/[^\d]/g,"") : el.dataset.unit==="m" ? (el.value.replace(/[^\d]/g,"") ? String(+el.value.replace(/[^\d]/g,"")/1000) : "") : el.value.replace(",",".").replace(/[^\d.]/g,""); save(s.id);
-    const bs = document.querySelectorAll(".sess-head .meta b"); if (bs[2]) bs[2].textContent = kcal(sessions[s.id])+" kcal"; refreshPace(s.id, +el.dataset.i); return; }
+    refreshPace(s.id, +el.dataset.i); refreshLive(s.id); return; }
   if (el.dataset.note !== undefined && s){ sessions[s.id].exercices[+el.dataset.note].note = el.value; save(s.id); return; }
   if (el.id==="planName" && planEdit && sessions[planEdit]){ sessions[planEdit].nom = el.value; save(planEdit); const t = $("#planTitle"); if (t) t.textContent = sessName(sessions[planEdit]); return; }
   if (el.id==="newEx"){ $("#sugg").innerHTML = suggestions(el.value); return; }
   if (el.dataset.f && s){
     sessions[s.id].exercices[+el.dataset.i].series[+el.dataset.j][el.dataset.f] = el.value.replace(",",".").replace(/[^\d.]/g,"");
-    save(s.id); refreshCumul(s.id, +el.dataset.i); refreshPace(s.id, +el.dataset.i);
-    const meta = document.querySelector(".sess-head .meta");
-    if (meta) meta.querySelectorAll("b")[0].textContent = nbSeries(sessions[s.id]), meta.querySelectorAll("b")[1].textContent = fmtKg(volume(sessions[s.id]))+" kg"; const bs = meta && meta.querySelectorAll("b"); if (bs && bs[2]) bs[2].textContent = kcal(sessions[s.id])+" kcal";
+    save(s.id); refreshCumul(s.id, +el.dataset.i); refreshPace(s.id, +el.dataset.i); refreshLive(s.id);
+
   }
 });
 let justFocused = null;
