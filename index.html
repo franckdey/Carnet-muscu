@@ -178,6 +178,9 @@ input,select,textarea{font:inherit;color:var(--ink);background:var(--surface);bo
 .score-bar{display:grid;grid-template-columns:78px 1fr 44px;gap:8px;align-items:center}
 .score-bar i{display:block;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
 .score-bar i b{display:block;height:100%;background:var(--accent)}
+.undo{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(124px + env(safe-area-inset-bottom,0px));z-index:7;background:var(--ink);color:var(--bg);border-radius:12px;padding:8px 8px 8px 14px;display:flex;align-items:center;gap:10px;width:max-content;max-width:calc(100vw - 32px);box-shadow:0 6px 20px rgb(0 0 0 / .3);font-size:.9rem}
+.undo button{background:none;color:var(--accent-soft);font-weight:700;padding:6px 8px}
+#undoBtn{color:var(--bg);text-decoration:underline}
 .live-bar{position:sticky;top:0;z-index:4;background:var(--bg);margin:-6px -16px 0;padding:8px 16px;border-bottom:1px solid var(--line);box-shadow:0 4px 10px -8px rgb(0 0 0 / .3);display:flex;flex-direction:column;gap:8px}
 .live-bar .meta{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
 .live-bar #liveBox{max-height:40vh;overflow:auto}
@@ -204,7 +207,7 @@ nav.tabs a[aria-current="page"]{color:var(--accent);border-top-color:var(--accen
 
 <div class="wrap">
   <header class="top">
-    <h1>Carnet de muscu <span class="ver">v3.5</span></h1>
+    <h1>Carnet de muscu <span class="ver">v3.6</span></h1>
     <div class="top-right"><span class="sync" id="sync">Chargement…</span><button class="gear" id="prefsBtn" aria-expanded="false" aria-controls="prefs" title="Couleurs et thème">🎨</button></div>
   </header>
   <section class="prefs" id="prefs" hidden>
@@ -219,6 +222,7 @@ nav.tabs a[aria-current="page"]{color:var(--accent);border-top-color:var(--accen
   <button type="button" id="chronoStop">Terminer</button>
   <button type="button" id="chronoCancel" aria-label="Annuler le chrono">✕</button>
 </div>
+<div class="undo" id="undo" hidden role="status"><span></span><button type="button" id="undoBtn">Annuler</button><button type="button" id="undoX" aria-label="Fermer">✕</button></div>
 <input type="file" id="importFile" accept="application/json,.json,text/plain" hidden>
 <div class="timer" id="timer" hidden>
   <span class="label" style="color:inherit;opacity:.7">Repos</span>
@@ -581,6 +585,15 @@ function viewSeance(){
     </div></div>`;
 }
 
+/* bandeau « Annuler » après une suppression */
+let undoFn = null, undoT = null;
+function offerUndo(msg, fn){
+  undoFn = fn; clearTimeout(undoT);
+  const el = $("#undo"); el.querySelector("span").textContent = msg; el.hidden = false;
+  undoT = setTimeout(hideUndo, 8000);
+}
+function hideUndo(){ undoFn = null; clearTimeout(undoT); const el = $("#undo"); if (el) el.hidden = true; }
+document.addEventListener("click", ev => { if (ev.target.id==="undoBtn"){ const f = undoFn; hideUndo(); if (f) f(); } else if (ev.target.id==="undoX") hideUndo(); });
 let liveDetail = false;
 const liveScore = s => sessionScore({...s, id: s.id+"~live", fin: Date.now()});
 const liveNoteTxt = s => { const sc = liveScore(s); return sc ? `${fmtNote(sc.note)}<small style="font-size:.7em;opacity:.7">/20</small>` : "—"; };
@@ -1041,7 +1054,8 @@ document.addEventListener("click", ev => {
     case "planStart": startFromPlan(b.dataset.id); break;
     case "planRm": sessions[planEdit].exercices.splice(i,1); save(planEdit,true); render(); break;
     case "planUp": case "planDown": { const a = sessions[planEdit].exercices, k = act==="planUp" ? i-1 : i+1; if (k<0||k>=a.length) break; [a[i],a[k]] = [a[k],a[i]]; save(planEdit,true); render(); break; }
-    case "rmex": sessions[s.id].exercices.splice(i,1); save(s.id,true); render(); break;
+    case "rmex": { const ex = sessions[s.id].exercices.splice(i,1)[0]; save(s.id,true); render();
+      offerUndo(`${key(ex.nom)} supprimée de la séance`, () => { const cur = sessions[s.id]; if (!cur) return; cur.exercices.splice(Math.min(i, cur.exercices.length), 0, ex); save(s.id,true); render(); }); break; }
     case "addset": { const ser = sessions[s.id].exercices[i].series; const l = ser[ser.length-1]||{};
       ser.push({reps:l.reps||"",kg:l.kg||"",fait:false}); save(s.id,true); render(); break; }
     case "copyset": { const ser = sessions[s.id].exercices[i].series;
@@ -1049,7 +1063,8 @@ document.addEventListener("click", ev => {
       ser[j].reps = ser[j-1].reps !== "" ? ser[j-1].reps : String(prev.reps ?? "");
       ser[j].kg = ser[j-1].kg !== "" ? ser[j-1].kg : String(prev.kg ?? "");
       save(s.id,true); render(); break; }
-    case "rmset": sessions[s.id].exercices[i].series.splice(j,1); save(s.id,true); render(); break;
+    case "rmset": { const e = sessions[s.id].exercices[i], st = e.series.splice(j,1)[0]; save(s.id,true); render();
+      offerUndo(`Série ${j+1} de ${key(e.nom)} supprimée`, () => { const ce = sessions[s.id]?.exercices?.[i]; if (!ce || key(ce.nom)!==key(e.nom)) return; ce.series.splice(Math.min(j, ce.series.length), 0, st); save(s.id,true); render(); }); break; }
     case "done": { const x = sessions[s.id].exercices[i].series[j];
       { const p = lastFor(sessions[s.id].exercices[i].nom, s.id)?.series[j]; if(p){ if (x.reps==="") x.reps=String(p.reps??""); if (x.kg==="" && !isCardio(sessions[s.id].exercices[i].nom) && !isBW(sessions[s.id].exercices[i].nom)) x.kg=String(p.kg??""); } }
       x.fait = !x.fait; save(s.id,true); render(); if (x.fait && !isCardio(sessions[s.id].exercices[i].nom)) startTimer(REST); break; }
